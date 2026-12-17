@@ -1,0 +1,175 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMORGANIK Scanner</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f7f5;
+  margin: 0;
+  padding: 20px;
+  color: #173f35;
+}
+.container {
+  max-width: 520px;
+  margin: auto;
+  background: white;
+  padding: 22px;
+  border-radius: 16px;
+  box-shadow: 0 3px 15px #0001;
+}
+h2 { text-align: center; }
+p { text-align: center; color: #557067; }
+#reader { width: 100%; margin-top: 20px; }
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #173f35;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+button:disabled { opacity: .5; }
+.result {
+  background: #e8f2ed;
+  padding: 14px;
+  border-radius: 9px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+#status {
+  text-align: center;
+  margin-top: 14px;
+  font-size: 14px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h2>SMORGANIK SCANNER</h2>
+  <p>Scan barcode atau QR Code nomor resi</p>
+
+  <div id="reader"></div>
+
+  <button id="startBtn" onclick="startScan()">MULAI SCAN</button>
+  <button id="stopBtn" onclick="stopScan()" disabled>STOP KAMERA</button>
+
+  <div class="result">
+    <b>HASIL SCAN:</b>
+    <div id="result">Belum ada hasil scan</div>
+  </div>
+
+  <button onclick="sendResult()">KIRIM NOMOR RESI</button>
+  <button onclick="copyResult()">SALIN NOMOR RESI</button>
+
+  <div id="status">Siap digunakan</div>
+</div>
+
+<script>
+let scanner = null;
+let scanning = false;
+let scanResult = '';
+
+async function startScan() {
+  if (!window.Html5Qrcode) {
+    statusText('Modul scanner belum termuat. Periksa internet.');
+    return;
+  }
+
+  try {
+    scanner = new Html5Qrcode('reader');
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 12,
+        qrbox: { width: 280, height: 160 },
+        aspectRatio: 1.5
+      },
+      (decodedText) => {
+        scanResult = String(decodedText).trim();
+        document.getElementById('result').textContent = scanResult;
+        statusText('Barcode berhasil dibaca!');
+        stopScan();
+      },
+      () => {}
+    );
+
+    scanning = true;
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+    statusText('Kamera aktif. Arahkan ke barcode atau QR.');
+  } catch (error) {
+    statusText('Gagal membuka kamera: ' + error);
+    if (scanner) {
+      try { await scanner.clear(); } catch(e) {}
+      scanner = null;
+    }
+  }
+}
+
+async function stopScan() {
+  if (scanner && scanning) {
+    try {
+      await scanner.stop();
+      await scanner.clear();
+    } catch(e) {}
+  }
+
+  scanner = null;
+  scanning = false;
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+}
+
+function statusText(text) {
+  document.getElementById('status').textContent = text;
+}
+
+function sendResult() {
+  if (!scanResult) {
+    statusText('Belum ada nomor resi.');
+    return;
+  }
+
+  const target = new URLSearchParams(location.search).get('return');
+  if (!target) {
+    statusText('Scanner berdiri sendiri. Silakan salin nomor resi.');
+    return;
+  }
+
+  try {
+    const url = new URL(target);
+    if (url.protocol !== 'https:' || url.origin !== location.origin) {
+      statusText('Alamat tujuan tidak valid.');
+      return;
+    }
+    url.searchParams.set('resi', scanResult);
+    location.href = url.toString();
+  } catch(e) {
+    statusText('Alamat tujuan tidak valid.');
+  }
+}
+
+async function copyResult() {
+  if (!scanResult) {
+    statusText('Belum ada nomor resi.');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(scanResult);
+    statusText('Nomor resi berhasil disalin.');
+  } catch(e) {
+    statusText('Tidak bisa menyalin. Silakan salin manual: ' + scanResult);
+  }
+}
+</script>
+</body>
+</html>
