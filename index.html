@@ -1,11 +1,12 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SMORGANIK Scanner</title>
+
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
 <style>
 body {
   font-family: Arial, sans-serif;
@@ -14,6 +15,7 @@ body {
   padding: 20px;
   color: #173f35;
 }
+
 .container {
   max-width: 520px;
   margin: auto;
@@ -22,9 +24,15 @@ body {
   border-radius: 16px;
   box-shadow: 0 3px 15px #0001;
 }
+
 h2 { text-align: center; }
 p { text-align: center; color: #557067; }
-#reader { width: 100%; margin-top: 20px; }
+
+#reader {
+  width: 100%;
+  margin-top: 20px;
+}
+
 button {
   width: 100%;
   padding: 14px;
@@ -36,7 +44,11 @@ button {
   font-size: 16px;
   cursor: pointer;
 }
-button:disabled { opacity: .5; }
+
+button:disabled {
+  opacity: .5;
+}
+
 .result {
   background: #e8f2ed;
   padding: 14px;
@@ -44,6 +56,7 @@ button:disabled { opacity: .5; }
   margin-top: 18px;
   overflow-wrap: anywhere;
 }
+
 #status {
   text-align: center;
   margin-top: 14px;
@@ -51,125 +64,242 @@ button:disabled { opacity: .5; }
 }
 </style>
 </head>
+
 <body>
+
 <div class="container">
+
   <h2>SMORGANIK SCANNER</h2>
   <p>Scan barcode atau QR Code nomor resi</p>
 
   <div id="reader"></div>
 
-  <button id="startBtn" onclick="startScan()">MULAI SCAN</button>
-  <button id="stopBtn" onclick="stopScan()" disabled>STOP KAMERA</button>
+  <button id="startBtn" onclick="startScan()">
+    MULAI SCAN
+  </button>
+
+  <button id="stopBtn" onclick="stopScan()" disabled>
+    STOP KAMERA
+  </button>
 
   <div class="result">
     <b>HASIL SCAN:</b>
     <div id="result">Belum ada hasil scan</div>
   </div>
 
-  <button onclick="sendResult()">KIRIM NOMOR RESI</button>
-  <button onclick="copyResult()">SALIN NOMOR RESI</button>
+  <button onclick="sendResult()">
+    KIRIM NOMOR RESI
+  </button>
+
+  <button onclick="copyResult()">
+    SALIN NOMOR RESI
+  </button>
 
   <div id="status">Siap digunakan</div>
+
 </div>
 
 <script>
+
 let scanner = null;
 let scanning = false;
 let scanResult = '';
 
+
+// =================================
+// MEMULAI SCANNER
+// =================================
+
 async function startScan() {
+
   if (!window.Html5Qrcode) {
     statusText('Modul scanner belum termuat. Periksa internet.');
     return;
   }
 
   try {
-    scanner = new Html5Qrcode('reader');
+
+    const formats = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.CODE_93,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.ITF
+    ];
+
+    scanner = new Html5Qrcode('reader', {
+      formatsToSupport: formats,
+      verbose: false
+    });
 
     await scanner.start(
+
       { facingMode: 'environment' },
+
       {
         fps: 12,
         qrbox: { width: 280, height: 160 },
         aspectRatio: 1.5
       },
+
       (decodedText) => {
+
         scanResult = String(decodedText).trim();
+
         document.getElementById('result').textContent = scanResult;
-        statusText('Barcode berhasil dibaca!');
+
+        statusText('Barcode berhasil dibaca! Tekan KIRIM NOMOR RESI.');
+
         stopScan();
+
       },
+
       () => {}
+
     );
 
     scanning = true;
+
     document.getElementById('startBtn').disabled = true;
     document.getElementById('stopBtn').disabled = false;
+
     statusText('Kamera aktif. Arahkan ke barcode atau QR.');
+
   } catch (error) {
+
     statusText('Gagal membuka kamera: ' + error);
+
     if (scanner) {
-      try { await scanner.clear(); } catch(e) {}
+      try {
+        await scanner.clear();
+      } catch(e) {}
+
       scanner = null;
     }
+
   }
+
 }
 
+
+// =================================
+// MENGHENTIKAN KAMERA
+// =================================
+
 async function stopScan() {
+
   if (scanner && scanning) {
+
     try {
       await scanner.stop();
       await scanner.clear();
     } catch(e) {}
+
   }
 
   scanner = null;
   scanning = false;
+
   document.getElementById('startBtn').disabled = false;
   document.getElementById('stopBtn').disabled = true;
+
 }
+
+
+// =================================
+// MENAMPILKAN STATUS
+// =================================
 
 function statusText(text) {
+
   document.getElementById('status').textContent = text;
+
 }
+
+
+// =================================
+// MENGIRIM RESI KE DASHBOARD
+// =================================
 
 function sendResult() {
+
   if (!scanResult) {
     statusText('Belum ada nomor resi.');
     return;
   }
 
-  const target = new URLSearchParams(location.search).get('return');
-  if (!target) {
-    statusText('Scanner berdiri sendiri. Silakan salin nomor resi.');
+  const parentOrigin = new URLSearchParams(location.search)
+    .get('parentOrigin');
+
+  const allowedOrigins = [
+    'https://script.google.com',
+    'https://script.googleusercontent.com'
+  ];
+
+  if (!allowedOrigins.includes(parentOrigin)) {
+    statusText('Alamat dashboard tidak valid.');
+    return;
+  }
+
+  if (!window.opener || window.opener.closed) {
+    statusText('Dashboard tidak terhubung. Buka scanner dari dashboard.');
     return;
   }
 
   try {
-    const url = new URL(target);
-    if (url.protocol !== 'https:' || url.origin !== location.origin) {
-      statusText('Alamat tujuan tidak valid.');
-      return;
-    }
-    url.searchParams.set('resi', scanResult);
-    location.href = url.toString();
+
+    window.opener.postMessage({
+
+      type: 'SMORGANIK_RESI',
+      resi: scanResult
+
+    }, parentOrigin);
+
+    statusText('Nomor resi berhasil dikirim ke dashboard!');
+
+    setTimeout(function() {
+      window.close();
+    }, 700);
+
   } catch(e) {
-    statusText('Alamat tujuan tidak valid.');
+
+    statusText('Gagal mengirim nomor resi: ' + e.message);
+
   }
+
 }
+
+
+// =================================
+// MENYALIN NOMOR RESI
+// =================================
 
 async function copyResult() {
+
   if (!scanResult) {
     statusText('Belum ada nomor resi.');
     return;
   }
+
   try {
+
     await navigator.clipboard.writeText(scanResult);
+
     statusText('Nomor resi berhasil disalin.');
+
   } catch(e) {
+
     statusText('Tidak bisa menyalin. Silakan salin manual: ' + scanResult);
+
   }
+
 }
+
 </script>
+
 </body>
 </html>
