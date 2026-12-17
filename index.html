@@ -235,13 +235,32 @@ function sendResult() {
   const parentOrigin = new URLSearchParams(location.search)
     .get('parentOrigin');
 
-  const allowedOrigins = [
-    'https://script.google.com',
-    'https://script.googleusercontent.com'
-  ];
+  if (!parentOrigin) {
+    statusText('Alamat dashboard tidak ditemukan.');
+    return;
+  }
 
-  if (!allowedOrigins.includes(parentOrigin)) {
-    statusText('Alamat dashboard tidak valid.');
+  let targetOrigin;
+
+  try {
+    const targetUrl = new URL(parentOrigin);
+
+    const host = targetUrl.hostname;
+
+    const validDomain =
+      host === 'script.google.com' ||
+      host === 'script.googleusercontent.com' ||
+      host.endsWith('.googleusercontent.com');
+
+    if (targetUrl.protocol !== 'https:' || !validDomain) {
+      statusText('Alamat dashboard tidak valid: ' + host);
+      return;
+    }
+
+    targetOrigin = targetUrl.origin;
+
+  } catch(e) {
+    statusText('Alamat dashboard tidak dapat dibaca.');
     return;
   }
 
@@ -250,29 +269,18 @@ function sendResult() {
     return;
   }
 
-  try {
+  window.opener.postMessage({
+    type: 'SMORGANIK_RESI',
+    resi: scanResult
+  }, targetOrigin);
 
-    window.opener.postMessage({
+  statusText('Nomor resi berhasil dikirim!');
 
-      type: 'SMORGANIK_RESI',
-      resi: scanResult
-
-    }, parentOrigin);
-
-    statusText('Nomor resi berhasil dikirim ke dashboard!');
-
-    setTimeout(function() {
-      window.close();
-    }, 700);
-
-  } catch(e) {
-
-    statusText('Gagal mengirim nomor resi: ' + e.message);
-
-  }
+  setTimeout(function() {
+    window.close();
+  }, 700);
 
 }
-
 
 // =================================
 // MENYALIN NOMOR RESI
